@@ -2,49 +2,69 @@ package expo.modules.msal
 
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.net.URL
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Bundle
+import expo.modules.kotlin.exception.Exceptions.IllegalArgument
+import expo.modules.kotlin.functions.Coroutine
 
 class ExpoMsalModule : Module() {
-  // Each module class must implement the definition function. The definition consists of components
-  // that describes the module's functionality and behavior.
-  // See https://docs.expo.dev/modules/module-api for more details about available components.
-  override fun definition() = ModuleDefinition {
-    // Sets the name of the module that JavaScript code will use to refer to the module. Takes a string as an argument.
-    // Can be inferred from module's class name, but it's recommended to set it explicitly for clarity.
-    // The module will be accessible from `requireNativeModule('ExpoMsal')` in JavaScript.
-    Name("ExpoMsal")
+    private var msalClient: MsalClient? = null
 
-    // Defines constant property on the module.
-    Constant("PI") {
-      Math.PI
+    override fun definition() = ModuleDefinition {
+        Name("ExpoMsal")
+
+        Property("client")
+            .get {
+                msalClient
+            }
+
+        Class(MsalClient::class) {
+            Constructor {
+                msalClient ?: throw IllegalArgument("MsalClient has not been initialized.")
+            }
+        }
+
+        Class(SignInRequest::class) {
+            Constructor { ->
+                SignInRequest(msalClient)
+            }
+
+            Function("signInWithEmail") { signInRequest: SignInRequest, email: String ->
+                signInRequest.signInWithEmail(email)
+            }
+
+            Function("verifyCode") { signInRequest: SignInRequest, code: String ->
+                signInRequest.verifyCode(code)
+            }
+
+            Function("resendCode") { signInRequest: SignInRequest ->
+                signInRequest.resendCode()
+            }
+        }
+
+        Function("getAccount") {
+            msalClient?.getAccount()
+        }
+
+        Function("signOut") {
+            msalClient?.signOut()
+        }
+
+        AsyncFunction("getAccessToken") Coroutine { ->
+            return@Coroutine msalClient?.getAccessToken()
+        }
+
+        OnCreate {
+            val context = appContext.reactContext ?: return@OnCreate
+            val appInfo: ApplicationInfo = context.packageManager
+                .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+            val metaData: Bundle = appInfo.metaData ?: return@OnCreate
+            val authorityString = metaData.getString("MSALAuthority") ?: return@OnCreate
+            val clientId = metaData.getString("MSALClientId") ?: return@OnCreate
+
+            msalClient = MsalClient(context, authorityString, clientId)
+
+        }
     }
-
-    // Defines event names that the module can send to JavaScript.
-    Events("onChange")
-
-    // Defines a JavaScript synchronous function that runs the native code on the JavaScript thread.
-    Function("hello") {
-      "Hello world! 👋"
-    }
-
-    // Defines a JavaScript function that always returns a Promise and whose native code
-    // is by default dispatched on the different thread than the JavaScript runtime runs on.
-    AsyncFunction("setValueAsync") { value: String ->
-      // Send an event to JavaScript.
-      sendEvent("onChange", mapOf(
-        "value" to value
-      ))
-    }
-
-    // Enables the module to be used as a native view. Definition components that are accepted as part of
-    // the view definition: Prop, Events.
-    View(ExpoMsalView::class) {
-      // Defines a setter for the `url` prop.
-      Prop("url") { view: ExpoMsalView, url: URL ->
-        view.webView.loadUrl(url.toString())
-      }
-      // Defines an event that the view can send to JavaScript.
-      Events("onLoad")
-    }
-  }
 }
