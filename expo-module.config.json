@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["ExpoMsalModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.msal.ExpoMsalModule"]
+  }
+}
